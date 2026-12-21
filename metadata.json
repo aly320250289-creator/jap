@@ -1,0 +1,6 @@
+{
+  "name": "Nihongo Master Pro - تطبيق تعلم اللغة اليابانية",
+  "description": "Comprehensive online Japanese learning web app with automated file ingestion, AI analysis, flashcards, Kana charts, grammar library, and audio pronunciation in Arabic RTL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

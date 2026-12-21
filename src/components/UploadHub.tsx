@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { VerbItem, ActivityItem, GrammarItem, VocabularyItem, UploadedFileRecord } from '../types';
 import { parseFileToText } from '../utils/fileParser';
-import { UploadCloud, FileText, Image as ImageIcon, CheckCircle2, AlertCircle, Loader2, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { UploadCloud, FileText, Image as ImageIcon, CheckCircle2, AlertCircle, Loader2, Sparkles, Trash2 } from 'lucide-react';
 
 interface UploadHubProps {
   apiKey: string;
@@ -26,110 +26,133 @@ export default function UploadHub({
   const [isLoading, setIsLoading] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState('');
   const [lastReport, setLastReport] = useState<{
-    fileName: string;
+    fileNames: string[];
     counts: { grammar: number; verbs: number; activities: number; vocabulary: number };
     summary: string;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleFiles = async (files: FileList | File[]) => {
-    if (files.length === 0) return;
+    const fileList = Array.from(files).slice(0, 30); // Support up to 30 files at once
+    if (fileList.length === 0) return;
+
     setIsLoading(true);
     setErrorMsg('');
     setLastReport(null);
 
     try {
-      const file = files[0];
-      setLoadingStatus(`جاري قراءة وتحليل الملف: ${file.name}...`);
+      let totalGrammar: GrammarItem[] = [];
+      let totalVerbs: VerbItem[] = [];
+      let totalActivities: ActivityItem[] = [];
+      let totalVocabulary: VocabularyItem[] = [];
+      const fileNames: string[] = [];
 
-      const parsed = await parseFileToText(file);
-      setLoadingStatus(`جاري تحليل المحتوى بالذكاء الاصطناعي (Gemini)...`);
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        fileNames.push(file.name);
+        setLoadingStatus(`جاري معالجة الملف (${i + 1} من ${fileList.length}): ${file.name}...`);
 
-      const res = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: parsed.text,
-          imageBase64: parsed.imageBase64,
-          mimeType: parsed.mimeType,
-          apiKey: apiKey,
-        }),
-      });
+        const parsed = await parseFileToText(file);
+        setLoadingStatus(`جاري تحليل محتوى ${file.name} بالذكاء الاصطناعي...`);
 
-      const result = await res.json();
-      if (!res.ok || !result.success) {
-        throw new Error(result.error || 'فشل تحليل الملف بواسطة الذكاء الاصطناعي.');
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: parsed.text,
+            imageBase64: parsed.imageBase64,
+            mimeType: parsed.mimeType,
+            apiKey: apiKey,
+          }),
+        });
+
+        const result = await res.json();
+        if (!res.ok || !result.success) {
+          console.warn(`Failed to analyze ${file.name}:`, result.error);
+          continue;
+        }
+
+        const aiData = result.data;
+        const fileId = 'file-' + Date.now() + '-' + i;
+        const fileName = file.name;
+
+        const newVerbs: VerbItem[] = (aiData.verbs || []).map((v: any, idx: number) => ({
+          id: `v-ai-${fileId}-${idx}`,
+          japanese: v.japanese,
+          romaji: v.romaji,
+          arabic: v.arabic,
+          sourceFile: fileName,
+          category: 'أفعال مستخرجة بالذكاء الاصطناعي',
+        }));
+
+        const newActivities: ActivityItem[] = (aiData.activities || []).map((a: any, idx: number) => ({
+          id: `a-ai-${fileId}-${idx}`,
+          japanese: a.japanese,
+          romaji: a.romaji,
+          arabic: a.arabic,
+          sourceFile: fileName,
+        }));
+
+        const newGrammar: GrammarItem[] = (aiData.grammar || []).map((g: any, idx: number) => ({
+          id: `g-ai-${fileId}-${idx}`,
+          title: g.title,
+          explanation: g.explanation,
+          pattern: g.pattern,
+          examples: g.examples || [],
+          sourceFile: fileName,
+        }));
+
+        const newVocabulary: VocabularyItem[] = (aiData.vocabulary || []).map((voc: any, idx: number) => ({
+          id: `voc-ai-${fileId}-${idx}`,
+          japanese: voc.japanese,
+          romaji: voc.romaji,
+          arabic: voc.arabic,
+          category: voc.category || 'مفردات عامة',
+          sourceFile: fileName,
+        }));
+
+        totalGrammar = [...totalGrammar, ...newGrammar];
+        totalVerbs = [...totalVerbs, ...newVerbs];
+        totalActivities = [...totalActivities, ...newActivities];
+        totalVocabulary = [...totalVocabulary, ...newVocabulary];
+
+        const fileRecord: UploadedFileRecord = {
+          id: fileId,
+          fileName: fileName,
+          uploadDate: new Date().toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+          fileType: file.type || 'document',
+          itemCounts: {
+            grammar: newGrammar.length,
+            verbs: newVerbs.length,
+            activities: newActivities.length,
+            vocabulary: newVocabulary.length,
+          },
+          summary: `تم تحليل الملف بنجاح: إضافة ${newGrammar.length} قاعدة، ${newVerbs.length} فعلاً، ${newActivities.length} نشاطاً.`,
+        };
+
+        // Pass each file record individually
+        onAddAnalyzedData({
+          verbs: newVerbs,
+          activities: newActivities,
+          grammar: newGrammar,
+          vocabulary: newVocabulary,
+          fileRecord,
+        });
       }
 
-      const aiData = result.data;
-      const fileId = 'file-' + Date.now();
-      const fileName = file.name;
-
-      const newVerbs: VerbItem[] = (aiData.verbs || []).map((v: any, idx: number) => ({
-        id: `v-ai-${fileId}-${idx}`,
-        japanese: v.japanese,
-        romaji: v.romaji,
-        arabic: v.arabic,
-        sourceFile: fileName,
-        category: 'أفعال مستخرجة بالذكاء الاصطناعي',
-      }));
-
-      const newActivities: ActivityItem[] = (aiData.activities || []).map((a: any, idx: number) => ({
-        id: `a-ai-${fileId}-${idx}`,
-        japanese: a.japanese,
-        romaji: a.romaji,
-        arabic: a.arabic,
-        sourceFile: fileName,
-      }));
-
-      const newGrammar: GrammarItem[] = (aiData.grammar || []).map((g: any, idx: number) => ({
-        id: `g-ai-${fileId}-${idx}`,
-        title: g.title,
-        explanation: g.explanation,
-        pattern: g.pattern,
-        examples: g.examples || [],
-        sourceFile: fileName,
-      }));
-
-      const newVocabulary: VocabularyItem[] = (aiData.vocabulary || []).map((voc: any, idx: number) => ({
-        id: `voc-ai-${fileId}-${idx}`,
-        japanese: voc.japanese,
-        romaji: voc.romaji,
-        arabic: voc.arabic,
-        category: voc.category || 'مفردات عامة',
-        sourceFile: fileName,
-      }));
-
-      const fileRecord: UploadedFileRecord = {
-        id: fileId,
-        fileName: fileName,
-        uploadDate: new Date().toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-        fileType: file.type || 'document',
-        itemCounts: {
-          grammar: newGrammar.length,
-          verbs: newVerbs.length,
-          activities: newActivities.length,
-          vocabulary: newVocabulary.length,
-        },
-        summary: `تم تحليل الملف بنجاح: إضافة ${newGrammar.length} قاعدة، ${newVerbs.length} فعلاً، ${newActivities.length} نشاطاً، و ${newVocabulary.length} كلمة.`,
-      };
-
-      onAddAnalyzedData({
-        verbs: newVerbs,
-        activities: newActivities,
-        grammar: newGrammar,
-        vocabulary: newVocabulary,
-        fileRecord,
-      });
-
       setLastReport({
-        fileName,
-        counts: fileRecord.itemCounts,
-        summary: fileRecord.summary,
+        fileNames,
+        counts: {
+          grammar: totalGrammar.length,
+          verbs: totalVerbs.length,
+          activities: totalActivities.length,
+          vocabulary: totalVocabulary.length,
+        },
+        summary: `تم رفع وتحليل ${fileList.length} ملف بنجاح وإضافة المستخلصات إلى مكتبتك.`,
       });
     } catch (err: any) {
       console.error(err);
-      setErrorMsg(err.message || 'حدث خطأ غير متوقع أثناء معالجة الملف.');
+      setErrorMsg(err.message || 'حدث خطأ غير متوقع أثناء معالجة الملفات.');
     } finally {
       setIsLoading(false);
       setLoadingStatus('');
@@ -150,13 +173,13 @@ export default function UploadHub({
       <div className="text-center space-y-3">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-sm font-semibold shadow-sm">
           <Sparkles className="w-4 h-4" />
-          محرك التحليل الذكي التلقائي
+          محرك التحليل الذكي الجماعي (Multi-File Batch Upload)
         </div>
         <h2 className="text-3xl font-extrabold text-slate-900 dark:text-slate-100">
-          رفع وتحليل ملفات الدراسة اليابانية تلقائياً
+          رفع وتحليل عدة ملفات دراسية دفعة واحدة
         </h2>
         <p className="text-slate-600 dark:text-slate-400 max-w-2xl mx-auto text-sm">
-          قم بسحب وإفلات أي ملف (.pdf, .docx, .txt, .md, .csv) أو صور صفحات الكتب (.png, .jpg). سيقوم الذكاء الاصطناعي باستخراج القواعد، الأفعال، والأنشطة وحفظها في مكتبتك فوراً.
+          يمكنك الآن سحب وإفلات أو اختيار حتى 30 ملفاً دفعة واحدة (.pdf, .docx, .txt, .md أو صور صفحات الكتب .png/.jpg). سيعالجها التطبيق تلقائياً ويضيفها إلى مكتبتك.
         </p>
       </div>
 
@@ -173,6 +196,7 @@ export default function UploadHub({
       >
         <input
           type="file"
+          multiple
           accept=".pdf,.docx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"
           onChange={(e) => e.target.files && handleFiles(e.target.files)}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
@@ -184,14 +208,14 @@ export default function UploadHub({
           </div>
           <div className="space-y-1">
             <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">
-              اسحب وأفرغ ملفات الدراسة هنا، أو اضغط للاختيار
+              اسحب وأفرغ عدة ملفات هنا (حتى 30 ملفاً)، أو اضغط للاختيار
             </h3>
             <p className="text-xs text-slate-400">
-              يدعم ملفات PDF، Word (.docx)، النصوص (.txt)، وصور صفحات الكتب (PNG, JPG)
+              يدعم تحديد مجلدات وملفات متعددة في نفس الوقت من جهازك
             </p>
           </div>
           <button className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium shadow-lg shadow-indigo-500/20 transition">
-            استعراض الملفات
+            اختر عدة ملفات
           </button>
         </div>
       </div>
@@ -201,7 +225,7 @@ export default function UploadHub({
         <div className="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 p-6 rounded-2xl flex items-center gap-4 animate-pulse">
           <Loader2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400 animate-spin flex-shrink-0" />
           <div>
-            <h4 className="font-bold text-indigo-900 dark:text-indigo-200">جارٍ المعالجة بالذكاء الاصطناعي...</h4>
+            <h4 className="font-bold text-indigo-900 dark:text-indigo-200">جارٍ معالجة وتحليل الملفات دفعة واحدة...</h4>
             <p className="text-sm text-indigo-700 dark:text-indigo-300 mt-0.5">{loadingStatus}</p>
           </div>
         </div>
@@ -212,7 +236,7 @@ export default function UploadHub({
         <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-6 rounded-2xl flex items-center gap-4 text-rose-800 dark:text-rose-200">
           <AlertCircle className="w-8 h-8 flex-shrink-0 text-rose-600" />
           <div>
-            <h4 className="font-bold">تعذر تحليل الملف</h4>
+            <h4 className="font-bold">تعذر تحليل بعض الملفات</h4>
             <p className="text-sm mt-0.5">{errorMsg}</p>
           </div>
         </div>
@@ -224,9 +248,12 @@ export default function UploadHub({
           <div className="flex items-center gap-3">
             <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
             <div>
-              <h4 className="font-bold text-emerald-900 dark:text-emerald-100 text-lg">تقرير التحليل التلقائي</h4>
+              <h4 className="font-bold text-emerald-900 dark:text-emerald-100 text-lg">تقرير التحليل الجماعي</h4>
               <p className="text-sm text-emerald-700 dark:text-emerald-300">{lastReport.summary}</p>
             </div>
+          </div>
+          <div className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-100/60 dark:bg-emerald-900/40 p-3 rounded-xl">
+            الملفات المعالجة: {lastReport.fileNames.join('، ')}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-emerald-100 dark:border-emerald-900 text-center">

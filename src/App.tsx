@@ -49,10 +49,39 @@ export default function App() {
     fileRecords: UploadedFileRecord[];
   }) => {
     setAppData(prev => {
-      const updatedVerbs = [...data.verbs, ...prev.verbs];
-      const updatedActivities = [...data.activities, ...prev.activities];
-      const updatedGrammar = [...data.grammar, ...prev.grammar];
-      const updatedVocabulary = [...data.vocabulary, ...prev.vocabulary];
+      // Strict Deduplication by Japanese text / title
+      const existingVerbKeys = new Set(prev.verbs.map(v => v.japanese));
+      const uniqueVerbs = data.verbs.filter(v => {
+        if (existingVerbKeys.has(v.japanese)) return false;
+        existingVerbKeys.add(v.japanese);
+        return true;
+      });
+
+      const existingActivityKeys = new Set(prev.activities.map(a => a.japanese));
+      const uniqueActivities = data.activities.filter(a => {
+        if (existingActivityKeys.has(a.japanese)) return false;
+        existingActivityKeys.add(a.japanese);
+        return true;
+      });
+
+      const existingGrammarKeys = new Set(prev.grammar.map(g => g.title));
+      const uniqueGrammar = data.grammar.filter(g => {
+        if (existingGrammarKeys.has(g.title)) return false;
+        existingGrammarKeys.add(g.title);
+        return true;
+      });
+
+      const existingVocabKeys = new Set(prev.vocabulary.map(voc => voc.japanese));
+      const uniqueVocab = data.vocabulary.filter(voc => {
+        if (existingVocabKeys.has(voc.japanese)) return false;
+        existingVocabKeys.add(voc.japanese);
+        return true;
+      });
+
+      const updatedVerbs = [...uniqueVerbs, ...prev.verbs];
+      const updatedActivities = [...uniqueActivities, ...prev.activities];
+      const updatedGrammar = [...uniqueGrammar, ...prev.grammar];
+      const updatedVocabulary = [...uniqueVocab, ...prev.vocabulary];
       const updatedFiles = [...data.fileRecords, ...prev.uploadedFiles];
 
       const newState = {

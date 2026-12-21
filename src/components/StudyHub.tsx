@@ -3,7 +3,7 @@ import { VerbItem, ActivityItem, GrammarItem, VocabularyItem } from '../types';
 import { STARTER_HIRAGANA, STARTER_KATAKANA } from '../data/starterData';
 import { playJapaneseAudio } from '../utils/audio';
 import KanjiModule from './KanjiModule';
-import { BookOpen, Volume2, Search, Filter, Sparkles, CheckCircle, Layers, PenTool } from 'lucide-react';
+import { BookOpen, Volume2, Search, Filter, Sparkles, CheckCircle, Layers, PenTool, ArrowUpDown, Clock } from 'lucide-react';
 
 interface StudyHubProps {
   verbs: VerbItem[];
@@ -12,6 +12,8 @@ interface StudyHubProps {
   vocabulary: VocabularyItem[];
   onDeleteItem: (type: 'verbs' | 'activities' | 'grammar' | 'vocabulary', id: string) => void;
 }
+
+type SortOption = 'newest' | 'oldest' | 'alphabetical' | 'source';
 
 export default function StudyHub({
   verbs,
@@ -23,23 +25,53 @@ export default function StudyHub({
   const [activeSubTab, setActiveSubTab] = useState<'kana' | 'verbs' | 'activities' | 'grammar' | 'kanji'>('kana');
   const [kanaType, setKanaType] = useState<'hiragana' | 'katakana'>('hiragana');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [sortBy, setSortBy] = useState<SortOption>('newest');
 
-  const filteredVerbs = verbs.filter(v =>
-    v.japanese.includes(searchTerm) ||
-    v.romaji.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    v.arabic.includes(searchTerm)
+  // Sorting helper
+  const sortItems = <T extends { id: string; japanese?: string; title?: string; sourceFile?: string }>(items: T[]): T[] => {
+    return [...items].sort((a, b) => {
+      if (sortBy === 'newest') {
+        // Compare IDs or timestamps encoded in IDs (e.g. timestamp in id if ai generated)
+        return b.id.localeCompare(a.id);
+      }
+      if (sortBy === 'oldest') {
+        return a.id.localeCompare(b.id);
+      }
+      if (sortBy === 'alphabetical') {
+        const textA = a.japanese || a.title || '';
+        const textB = b.japanese || b.title || '';
+        return textA.localeCompare(textB);
+      }
+      if (sortBy === 'source') {
+        const srcA = a.sourceFile || 'مستند أساسي';
+        const srcB = b.sourceFile || 'مستند أساسي';
+        return srcA.localeCompare(srcB);
+      }
+      return 0;
+    });
+  };
+
+  const filteredVerbs = sortItems(
+    verbs.filter(v =>
+      v.japanese.includes(searchTerm) ||
+      v.romaji.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      v.arabic.includes(searchTerm)
+    )
   );
 
-  const filteredActivities = activities.filter(a =>
-    a.japanese.includes(searchTerm) ||
-    a.romaji.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    a.arabic.includes(searchTerm)
+  const filteredActivities = sortItems(
+    activities.filter(a =>
+      a.japanese.includes(searchTerm) ||
+      a.romaji.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      a.arabic.includes(searchTerm)
+    )
   );
 
-  const filteredGrammar = grammar.filter(g =>
-    g.title.includes(searchTerm) ||
-    g.explanation.includes(searchTerm)
+  const filteredGrammar = sortItems(
+    grammar.filter(g =>
+      g.title.includes(searchTerm) ||
+      g.explanation.includes(searchTerm)
+    )
   );
 
   return (
@@ -55,7 +87,7 @@ export default function StudyHub({
           }`}
         >
           <BookOpen className="w-4 h-4" />
-          حروف الهิراغانا والكاتاكانا
+          حروف الهيإراغانا والكاتاكانا
         </button>
 
         <button
@@ -79,7 +111,7 @@ export default function StudyHub({
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          الأنشطة (~をします) ({activities.length})
+          الأنشطة (~을します) ({activities.length})
         </button>
 
         <button
@@ -162,17 +194,36 @@ export default function StudyHub({
       {/* 2. Verbs View */}
       {activeSubTab === 'verbs' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
             <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100">قائمة الأفعال الأساسية والمستخرجة</h3>
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute right-3.5 top-3 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="بحث في الأفعال..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pr-10 pl-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-sm border-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-100"
-              />
+            
+            <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+              {/* Search input */}
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute right-3.5 top-3 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="بحث في الأفعال..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pr-10 pl-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-sm border-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              {/* Sort Dropdown */}
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <ArrowUpDown className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortOption)}
+                  className="w-full sm:w-auto px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-sm font-medium border-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
+                >
+                  <option value="newest">المضاف حديثاً (Recent)</option>
+                  <option value="oldest">الأقدم أولاً (Oldest)</option>
+                  <option value="alphabetical">الأبجدية اليابانية (Alphabetical)</option>
+                  <option value="source">حسب اسم الملف المصدر (Source File)</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -212,20 +263,37 @@ export default function StudyHub({
       {/* 3. Activities View */}
       {activeSubTab === 'activities' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
             <div>
               <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100">الأنشطة والأعمال (～をします)</h3>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">الأنشطة اليومية المستخدمة مع الفعل する (يفعل).</p>
             </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute right-3.5 top-3 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="بحث في الأنشطة..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pr-10 pl-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-sm border-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-100"
-              />
+
+            <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute right-3.5 top-3 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="بحث في الأنشطة..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pr-10 pl-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-sm border-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <ArrowUpDown className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortOption)}
+                  className="w-full sm:w-auto px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-sm font-medium border-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
+                >
+                  <option value="newest">المضاف حديثاً (Recent)</option>
+                  <option value="oldest">الأقدم أولاً (Oldest)</option>
+                  <option value="alphabetical">الأبجدية اليابانية (Alphabetical)</option>
+                  <option value="source">حسب اسم الملف المصدر (Source File)</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -265,9 +333,25 @@ export default function StudyHub({
       {/* 4. Grammar Library View */}
       {activeSubTab === 'grammar' && (
         <div className="space-y-6">
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
-            <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100">مكتبة القواعد النحوية</h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">ملخصات القواعد والأمثلة التوضيحية مع النطق الصوتي.</p>
+          <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
+            <div>
+              <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100">مكتبة القواعد النحوية</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">ملخصات القواعد والأمثلة التوضيحية مع النطق الصوتي.</p>
+            </div>
+
+            <div className="flex items-center gap-2 w-full md:w-auto">
+              <ArrowUpDown className="w-4 h-4 text-slate-400 flex-shrink-0" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                className="w-full sm:w-auto px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-sm font-medium border-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
+              >
+                <option value="newest">المضاف حديثاً (Recent)</option>
+                <option value="oldest">الأقدم أولاً (Oldest)</option>
+                <option value="alphabetical">الأبجدية اليابانية (Alphabetical)</option>
+                <option value="source">حسب اسم الملف المصدر (Source File)</option>
+              </select>
+            </div>
           </div>
 
           <div className="space-y-4">

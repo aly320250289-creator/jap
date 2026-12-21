@@ -5,6 +5,7 @@ import { SM2CardState } from './utils/sm2';
 import Navbar from './components/Navbar';
 import UploadHub from './components/UploadHub';
 import StudyHub from './components/StudyHub';
+import SentenceTranslator from './components/SentenceTranslator';
 import FlashcardsView from './components/FlashcardsView';
 import SettingsModal from './components/SettingsModal';
 
@@ -40,34 +41,55 @@ export default function App() {
     saveAppData({ apiKey: key });
   };
 
-  const handleAddAnalyzedData = (data: {
+  const handleAddBatchAnalyzedData = (data: {
     verbs: VerbItem[];
     activities: ActivityItem[];
     grammar: GrammarItem[];
     vocabulary: VocabularyItem[];
-    fileRecord: UploadedFileRecord;
+    fileRecords: UploadedFileRecord[];
   }) => {
-    const updatedVerbs = [...data.verbs, ...appData.verbs];
-    const updatedActivities = [...data.activities, ...appData.activities];
-    const updatedGrammar = [...data.grammar, ...appData.grammar];
-    const updatedVocabulary = [...data.vocabulary, ...appData.vocabulary];
-    const updatedFiles = [data.fileRecord, ...appData.uploadedFiles];
+    setAppData(prev => {
+      const updatedVerbs = [...data.verbs, ...prev.verbs];
+      const updatedActivities = [...data.activities, ...prev.activities];
+      const updatedGrammar = [...data.grammar, ...prev.grammar];
+      const updatedVocabulary = [...data.vocabulary, ...prev.vocabulary];
+      const updatedFiles = [...data.fileRecords, ...prev.uploadedFiles];
 
-    setAppData(prev => ({
-      ...prev,
-      verbs: updatedVerbs,
-      activities: updatedActivities,
-      grammar: updatedGrammar,
-      vocabulary: updatedVocabulary,
-      uploadedFiles: updatedFiles,
-    }));
+      const newState = {
+        ...prev,
+        verbs: updatedVerbs,
+        activities: updatedActivities,
+        grammar: updatedGrammar,
+        vocabulary: updatedVocabulary,
+        uploadedFiles: updatedFiles,
+      };
 
-    saveAppData({
-      verbs: updatedVerbs,
-      activities: updatedActivities,
-      grammar: updatedGrammar,
-      vocabulary: updatedVocabulary,
-      uploadedFiles: updatedFiles,
+      saveAppData({
+        verbs: updatedVerbs,
+        activities: updatedActivities,
+        grammar: updatedGrammar,
+        vocabulary: updatedVocabulary,
+        uploadedFiles: updatedFiles,
+      });
+
+      return newState;
+    });
+  };
+
+  const handleSaveTranslatedData = (data: { verbs: VerbItem[]; grammar: GrammarItem[] }) => {
+    handleAddBatchAnalyzedData({
+      verbs: data.verbs,
+      activities: [],
+      grammar: data.grammar,
+      vocabulary: [],
+      fileRecords: [{
+        id: 'file-trans-' + Date.now(),
+        fileName: 'ترجمة جملة ذكية',
+        uploadDate: new Date().toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        fileType: 'text/translation',
+        itemCounts: { grammar: data.grammar.length, verbs: data.verbs.length, activities: 0, vocabulary: 0 },
+        summary: 'تم حفظ الجملة المترجمة ومستخلصاتها في مكتبتك.',
+      }],
     });
   };
 
@@ -155,7 +177,7 @@ export default function App() {
         {currentTab === 'upload' && (
           <UploadHub
             apiKey={appData.apiKey}
-            onAddAnalyzedData={handleAddAnalyzedData}
+            onAddBatchAnalyzedData={handleAddBatchAnalyzedData}
             uploadedFiles={appData.uploadedFiles}
             onDeleteFileRecord={handleDeleteFileRecord}
           />
@@ -168,6 +190,13 @@ export default function App() {
             grammar={appData.grammar}
             vocabulary={appData.vocabulary}
             onDeleteItem={handleDeleteItem}
+          />
+        )}
+
+        {currentTab === 'translator' && (
+          <SentenceTranslator
+            apiKey={appData.apiKey}
+            onSaveToLibrary={handleSaveTranslatedData}
           />
         )}
 

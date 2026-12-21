@@ -5,12 +5,12 @@ import { UploadCloud, FileText, Image as ImageIcon, CheckCircle2, AlertCircle, L
 
 interface UploadHubProps {
   apiKey: string;
-  onAddAnalyzedData: (data: {
+  onAddBatchAnalyzedData: (data: {
     verbs: VerbItem[];
     activities: ActivityItem[];
     grammar: GrammarItem[];
     vocabulary: VocabularyItem[];
-    fileRecord: UploadedFileRecord;
+    fileRecords: UploadedFileRecord[];
   }) => void;
   uploadedFiles: UploadedFileRecord[];
   onDeleteFileRecord: (fileId: string) => void;
@@ -18,7 +18,7 @@ interface UploadHubProps {
 
 export default function UploadHub({
   apiKey,
-  onAddAnalyzedData,
+  onAddBatchAnalyzedData,
   uploadedFiles,
   onDeleteFileRecord,
 }: UploadHubProps) {
@@ -33,7 +33,7 @@ export default function UploadHub({
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleFiles = async (files: FileList | File[]) => {
-    const fileList = Array.from(files).slice(0, 30); // Support up to 30 files at once
+    const fileList = Array.from(files).slice(0, 50); // Support up to 50 files at once
     if (fileList.length === 0) return;
 
     setIsLoading(true);
@@ -45,6 +45,7 @@ export default function UploadHub({
       let totalVerbs: VerbItem[] = [];
       let totalActivities: ActivityItem[] = [];
       let totalVocabulary: VocabularyItem[] = [];
+      const fileRecords: UploadedFileRecord[] = [];
       const fileNames: string[] = [];
 
       for (let i = 0; i < fileList.length; i++) {
@@ -116,7 +117,7 @@ export default function UploadHub({
         totalActivities = [...totalActivities, ...newActivities];
         totalVocabulary = [...totalVocabulary, ...newVocabulary];
 
-        const fileRecord: UploadedFileRecord = {
+        fileRecords.push({
           id: fileId,
           fileName: fileName,
           uploadDate: new Date().toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
@@ -128,17 +129,17 @@ export default function UploadHub({
             vocabulary: newVocabulary.length,
           },
           summary: `تم تحليل الملف بنجاح: إضافة ${newGrammar.length} قاعدة، ${newVerbs.length} فعلاً، ${newActivities.length} نشاطاً.`,
-        };
-
-        // Pass each file record individually
-        onAddAnalyzedData({
-          verbs: newVerbs,
-          activities: newActivities,
-          grammar: newGrammar,
-          vocabulary: newVocabulary,
-          fileRecord,
         });
       }
+
+      // Add all aggregated data at once to prevent stale closure overwrites
+      onAddBatchAnalyzedData({
+        verbs: totalVerbs,
+        activities: totalActivities,
+        grammar: totalGrammar,
+        vocabulary: totalVocabulary,
+        fileRecords,
+      });
 
       setLastReport({
         fileNames,
@@ -148,7 +149,7 @@ export default function UploadHub({
           activities: totalActivities.length,
           vocabulary: totalVocabulary.length,
         },
-        summary: `تم رفع وتحليل ${fileList.length} ملف بنجاح وإضافة المستخلصات إلى مكتبتك.`,
+        summary: `تم رفع وتحليل ${fileList.length} ملف بنجاح وإضافة كافة المستخلصات إلى مكتبتك دفعة واحدة.`,
       });
     } catch (err: any) {
       console.error(err);
@@ -179,7 +180,7 @@ export default function UploadHub({
           رفع وتحليل عدة ملفات دراسية دفعة واحدة
         </h2>
         <p className="text-slate-600 dark:text-slate-400 max-w-2xl mx-auto text-sm">
-          يمكنك الآن سحب وإفلات أو اختيار حتى 30 ملفاً دفعة واحدة (.pdf, .docx, .txt, .md أو صور صفحات الكتب .png/.jpg). سيعالجها التطبيق تلقائياً ويضيفها إلى مكتبتك.
+          قم بتحديد أو سحب وإفلات حتى 50 ملفاً دفعة واحدة (.pdf, .docx, .txt, .md أو صور صفحات الكتب .png/.jpg). سيتم حفظ جميع الملفات ومستخلصاتها بالكامل دون فقدان أي ملف.
         </p>
       </div>
 
@@ -208,7 +209,7 @@ export default function UploadHub({
           </div>
           <div className="space-y-1">
             <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">
-              اسحب وأفرغ عدة ملفات هنا (حتى 30 ملفاً)، أو اضغط للاختيار
+              اسحب وأفرغ عدة ملفات هنا (حتى 50 ملفاً)، أو اضغط للاختيار
             </h3>
             <p className="text-xs text-slate-400">
               يدعم تحديد مجلدات وملفات متعددة في نفس الوقت من جهازك
@@ -252,8 +253,8 @@ export default function UploadHub({
               <p className="text-sm text-emerald-700 dark:text-emerald-300">{lastReport.summary}</p>
             </div>
           </div>
-          <div className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-100/60 dark:bg-emerald-900/40 p-3 rounded-xl">
-            الملفات المعالجة: {lastReport.fileNames.join('، ')}
+          <div className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-100/60 dark:bg-emerald-900/40 p-3 rounded-xl max-h-32 overflow-y-auto">
+            الملفات المعالجة ({lastReport.fileNames.length}): {lastReport.fileNames.join('، ')}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-emerald-100 dark:border-emerald-900 text-center">

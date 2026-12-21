@@ -1,4 +1,4 @@
-export type ViewTab = 'upload' | 'study' | 'flashcards';
+export type ViewTab = 'upload' | 'study' | 'translator' | 'flashcards';
 
 export interface KanaChar {
   id: string;
